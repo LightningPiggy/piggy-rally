@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "app/assets"))
-from rally_course import HZ, Run, axle, height, LENGTH, spark  # noqa: E402
+from rally_course import COURSES, HZ, Run, axle, height, hill_scale, LENGTH, spark  # noqa: E402
 
 
 class RallyTests(unittest.TestCase):
@@ -83,12 +83,35 @@ class RallyTests(unittest.TestCase):
         self.assertEqual(r.charge_flash, 0)
 
     def test_coasting_recharges_past_five_km(self):
-        r = Run()
-        for _ in range(350 * HZ):
-            r.advance(0 if r.air else 1)
-            self.assertLessEqual(r.power, 100)
-        self.assertFalse(r.over)
-        self.assertGreater(r.distance(), 5000)
+        for name in COURSES:
+            with self.subTest(course=name):
+                r = Run(name)
+                for _ in range(360 * HZ):
+                    r.advance(0 if r.air else 1)
+                    self.assertLessEqual(r.power, 100)
+                self.assertFalse(r.over)
+                self.assertGreater(r.distance(), 5000)
+
+    def test_hills_ramp_up_and_level_off(self):
+        self.assertLess(hill_scale(0), hill_scale(2000))
+        self.assertEqual(hill_scale(2000), hill_scale(4500))
+        self.assertLess(hill_scale(4500), hill_scale(10000))
+        self.assertLess(hill_scale(10000), hill_scale(19500))
+        self.assertEqual(hill_scale(19500), hill_scale(90000))
+
+    def test_moon_airtime_and_winter_braking(self):
+        desert, moon, snow = (Run(name) for name in COURSES)
+        for r in (desert, moon, snow):
+            r.speed = 120
+            r.advance(-1)
+        self.assertGreater(snow.speed, desert.speed)
+        for r in (desert, moon):
+            r.y += 40
+            r.air = 1
+            r.speed = r.rise = 0
+            for _ in range(HZ // 2):
+                r.advance(0)
+        self.assertGreater(moon.y, desert.y)
 
     def test_steep_landing_and_countersteer(self):
         for lean in (1.46, 1.62, -1.62):
@@ -114,7 +137,7 @@ class RallyTests(unittest.TestCase):
     def test_smooth_repeat(self):
         for x in range(-200, 3 * LENGTH):
             self.assertLess(abs(height(x) - height(x + 1)), 1.6)
-            if x > 2010:
+            if x > 19500:
                 self.assertAlmostEqual(height(x), height(x + LENGTH))
 
     def test_coasting_outruns_full_throttle(self):

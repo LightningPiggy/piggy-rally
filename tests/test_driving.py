@@ -14,7 +14,7 @@ from rally_course import HZ, Run, height, road_y  # noqa: E402
 
 class DrivingTests(unittest.TestCase):
     def test_rendered_road_follows_the_wheels(self):
-        for x in range(-400, 12000, 2):
+        for x in range(-400, 30000, 2):
             self.assertEqual(road_y(x), int(height(x)))
 
     def test_suspension_at_speed(self):
@@ -70,6 +70,7 @@ class ControlsTests(unittest.TestCase):
         game.pad, game.top, game.bottom = 9, 10, 214
         game.round = False
         game.sound_x, game.sound_y = 33, 18
+        game.selector_y = 75
         game.run = Run()
         game.pedal = game.pending_pedal = 0
         game.intro = Mock()

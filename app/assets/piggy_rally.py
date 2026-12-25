@@ -8,7 +8,7 @@ import struct
 import time
 from mpos import Activity, SharedPreferences
 from rally_audio import GameAudio
-from rally_course import HZ, Run, height, spark, road_y
+from rally_course import COURSES, HZ, Run, height, spark, road_y
 
 APP = "com.lightningpiggy.rally"
 SOUND_MODES = ("all", "effects", "off")
@@ -20,11 +20,22 @@ GOLD = 0xFE42
 PINK = 0xFBB3
 
 
-def load_art():
+DECOR = {
+    "desert": (("little", 7, 21), ("stone", 11, 10), ("cactus", 14, 41),
+               ("little", 7, 21), ("stone", 11, 10)),
+    "moon": (("flag", 2, 30), ("rock", 11, 11), ("rocket", 12, 47),
+             ("rock", 11, 11), ("rock", 11, 11)),
+    "christmas": (("tree", 15, 52), ("gift", 10, 18), ("tree", 15, 52),
+                  ("cane", 7, 27), ("gift", 10, 18)),
+}
+
+
+def load_art(bundle):
     art = {}
-    with open("apps/" + APP + "/res/rally.dat", "rb") as source:
+    with open("apps/" + APP + "/res/" + bundle + ".dat", "rb") as source:
         with deflate.DeflateIO(source, deflate.ZLIB) as f:
-            palette = fb.FrameBuffer(bytearray(f.read(512)), 256, 1, fb.RGB565)
+            if bundle == "rally":
+                palette = fb.FrameBuffer(bytearray(f.read(512)), 256, 1, fb.RGB565)
             while True:
                 n = f.read(1)[0]
                 if not n:
@@ -35,11 +46,13 @@ def load_art():
                 if f.readinto(data) != len(data):
                     raise ValueError("Incomplete sprite")
                 art[name] = fb.FrameBuffer(data, w, h, fb.GS8)
+            if bundle == "rally":
+                return art, palette
             count, steps = f.read(2)
             colours = bytearray(3 * steps * count * 2)
             if f.readinto(colours) != len(colours):
                 raise ValueError("Incomplete scenery palette")
-    return art, palette, steps, count * 2, memoryview(colours)
+    return art, steps, count * 2, memoryview(colours)
 
 
 class PiggyRally(Activity):
@@ -49,7 +62,9 @@ class PiggyRally(Activity):
         from mpos.ui import topmenu
         self.drawer = topmenu
         self.prefs = SharedPreferences(APP)
-        self.best = self.prefs.get_int("best", 0)
+        from mpos import AppManager
+        self.version = "v" + AppManager.get(APP).version
+        selected = self.prefs.get_string("course", "desert")
         sound = self.prefs.get_string("sound", "all")
         self.sound = sound if sound in SOUND_MODES else "all"
         self.audio = GameAudio()
@@ -59,16 +74,15 @@ class PiggyRally(Activity):
         self.close_on_release = False
         self.new_best = False
         self.pending_pedal = 0
-        self.run = Run()
         self.pedal = 0
         self.steering = False
-        self.art, self.palette, self.steps, self.stride, self.colours = load_art()
+        self.art, self.palette = load_art("rally")
         self.world_buf = bytearray(512)
         self.world = fb.FrameBuffer(self.world_buf, 256, 1, fb.RGB565)
         self.last_colour = -1
         self.road = bytearray(256)
         self.last_left = None
-        self.strips = [self.art["road%d" % i] for i in range(48)]
+        self.load_course(selected if selected in COURSES else "desert")
         screen = self.screen = lv.obj()
         screen.set_style_pad_all(0, 0)
         screen.set_style_border_width(0, 0)
@@ -131,6 +145,28 @@ class PiggyRally(Activity):
         self.intro = Presents(screen, APP, width, height_px)
         self.setContentView(screen)
 
+    def load_course(self, name):
+        # Keep the buggy and HUD. Only the scenery changes on a selection.
+        self.sky = self.colours = self.strips = None
+        gc.collect()
+        world, self.steps, self.stride, self.colours = load_art(name)
+        self.sky = world["sky"]
+        self.strips = [world["road%d" % i] for i in range(48)]
+        self.last_colour, self.last_left = -1, None
+        self.course, self.decor = name, DECOR[name]
+        self.best_key = "best" if name == "desert" else "best_" + name
+        self.best = self.prefs.get_int(self.best_key, 0)
+        self.run = Run(name)
+
+    def select_course(self, direction):
+        name = COURSES[(COURSES.index(self.course) + direction) % len(COURSES)]
+        self.load_course(name)
+        try:
+            self.prefs.edit().put_string("course", name).commit()
+        except OSError:
+            pass
+        self.draw()
+
     def put(self, name, x, y):
         self.frame.blit(self.art[name], x, y, 0, self.palette)
 
@@ -151,7 +187,7 @@ class PiggyRally(Activity):
             self.world_buf[:self.stride] = self.colours[offset:offset + self.stride]
             self.last_colour = index
         horizon = int(h * 0.68)
-        sky = self.art["sky"]
+        sky = self.sky
         offset = -int(run.x / 8) % 360 - 360
         if horizon > 153:
             f.fill_rect(0, 0, w, horizon - 153, self.world.pixel(sky.pixel(0, 0), 0))
@@ -161,14 +197,15 @@ class PiggyRally(Activity):
         camera = horizon + int(run.y * 0.68 + height(run.x) * 0.32 - 7)
         for k in range(left // 75, (left + w) // 75 + 1):
             x = k * 75 + 20
-            name, dx, dy = (
-                ("little", 7, 21),
-                ("stone", 11, 10),
-                ("cactus", 14, 41),
-                ("little", 7, 21),
-                ("stone", 11, 10),
-            )[k % 5]
+            name, dx, dy = self.decor[k % len(self.decor)]
             self.put(name, x - left - dx, camera - int(height(x)) - dy)
+        if self.course == "christmas":
+            # Use a fixed number of flakes and freeze them when paused.
+            shift = int(run.x * 0.3)
+            for i in range(22):
+                sx = (i * 73 - shift) % w
+                sy = (i * 47 + shift // (1 + i % 3)) % h
+                f.fill_rect(sx, sy, 1 + i % 2, 1 + i % 2, WHITE)
         marker = self.best * 10 - left
         if self.mode != "impact" and self.best and -24 <= marker <= w:
             # The flag marks the previous best distance, with no collision.
@@ -214,7 +251,7 @@ class PiggyRally(Activity):
                     cy + 6 - t // 4 + (i % 3) * 3,
                     1 + t // 7,
                     1 + t // 10,
-                    0xF5EB,
+                    0xF5EB if self.course == "desert" else WHITE,
                 )
         angle = int(round(run.angle * 18 / 3.14159))
         self.put("buggy%d" % ((angle + 18) % 36 - 18), car - 42, cy - 42)
@@ -260,15 +297,24 @@ class PiggyRally(Activity):
         pose = run.interpolate(self.credit * 0.001) if self.mode == "driving" else run
         cy = self.landscape(pose, w * 35 // 100)
         if self.mode == "start":
-            title_y = 58 if self.round else max(7, (cy - 86) // 2)
+            title_y = 54 if self.round else max(5, (cy - 93) // 2)
             self.put("PIGGY", mid - 96, title_y)
             self.put("RALLY", mid + 1, title_y)
-            self.text("BEST %dm" % self.best, mid, title_y + 33)
+            self.selector_y = title_y + 43
+            self.plate(mid - 82, self.selector_y - 11, 164, 23, 0x2910)
+            for sign in (-1, 1):
+                for i in range(6):
+                    f.vline(mid + sign * (74 - i), self.selector_y - i, 2 * i + 1, GOLD)
+            self.text(self.course.upper(), mid - 32, self.selector_y - 4)
+            self.text("BEST %dm" % self.best, mid + 31, self.selector_y - 4)
+            self.text(self.version, mid, bottom + 14)
             box = 88 if self.round else 116
             self.plate(mid - box // 2, bottom - 13, box, 26, 0x2130)
             self.text("HOLD TO DRIVE", mid, bottom - 4)
-            self.plate(w - pad - 28, top - 4, 28, 27, 0x91CE)
-            self.text("X", w - pad - 14, top + 2, 2)
+            close_x = w - 75 if self.round else w - pad - 14
+            close_y = 37 if self.round else top + 9
+            self.plate(close_x - 14, close_y - 13, 28, 27, 0x91CE)
+            self.text("X", close_x, close_y - 7, 2)
             self.sound_button(
                 75 if self.round else pad + 24, 38 if self.round else top + 8
             )
@@ -335,6 +381,10 @@ class PiggyRally(Activity):
         ):
             self.toggle_sound()
             return
+        if (self.mode == "start" and abs(y - self.selector_y) <= 15
+                and abs(x - self.w // 2) <= 86):
+            self.select_course(-1 if x < self.w // 2 else 1)
+            return
         if self.mode in ("pause", "end"):
             # Match both painted buttons exactly. The gap must never exit.
             dx = x - self.w // 2
@@ -346,14 +396,16 @@ class PiggyRally(Activity):
             if self.mode == "end":
                 # Wait until a pedal is touched before draining the new battery.
                 self.audio.stop()
-                self.run = Run()
+                self.run = Run(self.course)
                 self.new_best = False
                 self.mode = "start"
             else:
                 self.drive()
         elif self.mode == "driving" and y < self.top + 36:
             self.pause()
-        elif self.mode == "start" and x >= self.w - self.pad - 38 and y < self.top + 36:
+        elif (self.mode == "start" and
+              (abs(x - (self.w - 75)) <= 21 and abs(y - 37) <= 16 if self.round
+               else x >= self.w - self.pad - 38 and y < self.top + 36)):
             # The OS sends a press, click and release for a tap in the top strip.
             # Keep the screen alive until the last of those events.
             self.close_on_release = True
@@ -454,7 +506,7 @@ class PiggyRally(Activity):
                     self.new_best = True
                     self.best = self.run.distance()
                     try:
-                        self.prefs.edit().put_int("best", self.best).commit()
+                        self.prefs.edit().put_int(self.best_key, self.best).commit()
                     except OSError:
                         pass
                 break

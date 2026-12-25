@@ -1,10 +1,10 @@
 {
   "name": "Piggy Rally",
   "publisher": "Lightning Piggy",
-  "short_description": "Race a lightning buggy across a pixel-art desert.",
-  "long_description": "Drive through the day, sunset and night. Collect sparks and green batteries for power, balance your buggy over jumps and beat your best distance. Choose music and effects, effects only or silent play.",
+  "short_description": "Drive in the desert, on the Moon or through Christmas snow.",
+  "long_description": "Choose Desert, Moon or Christmas and beat your best distance on each course. Collect sparks and green batteries for power, balance your buggy over jumps. Choose music and effects, effects only or silent play.",
   "fullname": "com.lightningpiggy.rally",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "category": "game",
   "activities": [
     {

@@ -36,7 +36,7 @@ def check(w, h):
         )
         with ZipFile(ROOT / "Piggy-Rally.mpk") as package:
             package.extractall(dest / "apps")
-        for extra in ([], ["reopen"]):
+        for extra in ([], ["reopen"], ["courses"], ["remember"]):
             cmd = [BIN, "-X", "heapsize=8M", ROOT / "tests/emulator.py"] + extra
             process = subprocess.Popen(
                 cmd,

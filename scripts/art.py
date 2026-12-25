@@ -7,6 +7,7 @@ import zlib
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 from letters import GLYPHS
+from landscapes import landscapes, props
 
 APP = Path(__file__).resolve().parents[1] / "app"
 art = {}
@@ -446,33 +447,42 @@ def index(colour):
 # Encode matching positions in all three scenes as a single colour index.
 # Only this small palette changes during the ride. Sprites use a separate
 # palette so the pilot and controls retain their original contrast.
-world = {}
-stream = bytearray()
 scenes = [("sky", "sky%d")] + [("road%d" % i, "d%d_" + str(i)) for i in range(48)]
-backgrounds = set()
-for name, pattern in scenes:
-    images = [art[pattern % p] for p in range(3)]
-    backgrounds.update(pattern % p for p in range(3))
-    stream += struct.pack("<BHH", len(name), *images[0].size) + name.encode()
-    for colours in zip(*(im.get_flattened_data() for im in images)):
-        stream.append(world.setdefault(colours, len(world)))
+def pack_world(name, images):
+    world = {}
+    stream = bytearray()
+    for key, pattern in scenes:
+        frames = [images[pattern % p] for p in range(3)]
+        stream += struct.pack("<BHH", len(key), *frames[0].size) + key.encode()
+        for colours in zip(*(im.get_flattened_data() for im in frames)):
+            stream.append(world.setdefault(colours, len(world)))
+    stream += b"\0"
+    steps = 40
+    stream += bytes((len(world), steps))
+    for phase in range(3):
+        for step in range(steps):
+            for colours in world:
+                a, b = colours[phase], colours[(phase + 1) % 3]
+                r, g, blue = (
+                    (x * (steps - step) + y * step + steps // 2) // steps
+                    for x, y in zip(a, b)
+                )
+                stream += struct.pack("<H", (r >> 3) << 11 | (g >> 2) << 5 | (blue >> 3))
+    (APP / ("res/" + name + ".dat")).write_bytes(zlib.compress(stream, 9))
 
+
+pack_world("desert", art)
+for name in ("moon", "christmas"):
+    pack_world(name, landscapes(name))
+
+backgrounds = {pattern % i for _, pattern in scenes for i in range(3)}
+art.update(props())
+stream = bytearray()
 for name, sprite in art.items():
     if name not in backgrounds:
         stream += struct.pack("<BHH", len(name), *sprite.size) + name.encode()
         stream += bytes(map(index, sprite.get_flattened_data()))
 stream += b"\0"
-steps = 40
-stream += bytes((len(world), steps))
-for phase in range(3):
-    for step in range(steps):
-        for colours in world:
-            a, b = colours[phase], colours[(phase + 1) % 3]
-            r, g, blue = (
-                (x * (steps - step) + y * step + steps // 2) // steps
-                for x, y in zip(a, b)
-            )
-            stream += struct.pack("<H", (r >> 3) << 11 | (g >> 2) << 5 | (blue >> 3))
 assert len(palette) < 256
 payload = struct.pack("<%dH" % len(palette), *palette).ljust(512, b"\0") + stream
 (APP / "res/rally.dat").write_bytes(zlib.compress(payload, 9))

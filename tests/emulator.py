@@ -130,7 +130,45 @@ def step():
 
 x, y = game.w - game.pad - 17, game.bottom
 mid = game.w // 2
-if len(sys.argv) > 1:
+close_x, close_y = (game.w - 75, 37) if game.round else (x, game.top + 6)
+assert game.version == "v" + mpos.AppManager.get(APP).version
+if len(sys.argv) > 1 and sys.argv[1] == "courses":
+    assert game.course == "desert"
+    desert_best = game.best
+    assert desert_best > 300
+    for name in ("moon", "christmas"):
+        tap(mid + 73, game.selector_y)
+        assert game.course == name and game.best == 0 and game.mode == "start"
+        assert mpos.SharedPreferences(APP).get_string("course") == name
+        snap(name + "-title")
+        touch(x, y)
+        assert game.mode == "driving"
+        for i in range(1200):
+            step()
+            if i == 16:
+                snap(name)
+            if game.run.over:
+                break
+        assert game.mode == "impact" and game.best > 0
+        assert mpos.SharedPreferences(APP).get_int("best_" + name, 0) == game.best
+        touch(x, y, False)
+        game.ended = time.ticks_add(game.ended, -500)
+        step()
+        tap(mid+44, game.h // 2+34)
+        assert game.mode == "start" and game.course == name
+    tap(mid + 73, game.selector_y)
+    assert game.course == "desert" and game.best == desert_best
+    tap(mid - 73, game.selector_y)
+    assert game.course == "christmas"
+    tap(close_x, close_y)
+    assert len(screen_stack) == 1
+elif len(sys.argv) > 1 and sys.argv[1] == "remember":
+    assert game.course == "christmas" and game.best > 0
+    tap(mid - 73, game.selector_y)
+    assert game.course == "moon" and game.best > 0
+    tap(close_x, close_y)
+    assert len(screen_stack) == 1
+elif len(sys.argv) > 1:
     assert game.best >= 380
     assert game.sound == "off"
     print("REOPEN", game.best)
@@ -158,7 +196,7 @@ if len(sys.argv) > 1:
         tap(mid - 44, game.h // 2 + 34)
         assert mpos.SharedPreferences(APP).get_int("best", 0) == previous
     else:
-        tap(x, game.top + 6)
+        tap(close_x, close_y)
     assert len(screen_stack) == 1
 else:
     assert game.best == 0

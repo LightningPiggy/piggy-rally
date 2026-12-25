@@ -8,9 +8,14 @@ import zlib
 
 class SceneryTest(unittest.TestCase):
     def test_sky_and_road_share_a_gradual_palette(self):
-        path = Path(__file__).resolve().parents[1] / "app/res/rally.dat"
+        for name in ("desert", "moon", "christmas"):
+            with self.subTest(course=name):
+                self.check_course(name)
+
+    def check_course(self, name):
+        path = Path(__file__).resolve().parents[1] / ("app/res/" + name + ".dat")
         data = zlib.decompress(path.read_bytes())
-        pos = 512
+        pos = 0
         world = {}
         while data[pos]:
             length, w, h = struct.unpack_from("<BHH", data, pos)

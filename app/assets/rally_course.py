@@ -4,6 +4,7 @@ from array import array
 from math import cos, sin, atan, pi
 
 HZ = 60
+COURSES = ("desert", "moon", "christmas")
 LENGTH = 8192
 # The same profile serves both wheel contact and the visible surface.
 # Sample once per two pixels, repeat continuously, ramp up over the first 200 m.
@@ -21,19 +22,27 @@ for i in range(len(PROFILE)):
     PROFILE[i] = int(y * 512)
 
 
+def hill_scale(x):
+    # The first 200 m teach the controls. Keep the familiar first jumps,
+    # then increase relief by up to another 13.6% over the next 1.5 km.
+    if x < 2000:
+        return 64000 + max(0, x) * 23
+    return 110000 + min(15000, max(0, x - 4500))
+
+
 def height(x):
     u = x * 0.5
     i = int(u) if u >= 0 else int(u) - 1
     a = PROFILE[i % len(PROFILE)]
     b = PROFILE[(i + 1) % len(PROFILE)]
-    return (a + (b - a) * (u - i)) * ((0.64 + min(0.46, max(0, x) * 0.00023)) / 512)
+    return (a + (b - a) * (u - i)) * (hill_scale(x) / 51200000)
 
 
 def road_y(x):
     # The renderer always samples even columns. Use the same height as
     # wheel contact without allocating floats for every two-pixel strip.
     # Split the ramp before multiplying to stay within native small ints.
-    scale = 110000 if x >= 2000 else 64000 + max(0, x) * 23
+    scale = hill_scale(x)
     sample = PROFILE[(x // 2) % len(PROFILE)]
     pixels = abs(sample) * (scale // 4) + (abs(sample) * (scale % 4)) // 4
     return (pixels // 12800000) * (-1 if sample < 0 else 1)
@@ -67,7 +76,10 @@ class Pose:
 
 
 class Run:
-    def __init__(self):
+    def __init__(self, course="desert"):
+        # Float longer on the Moon. Snow softens braking on the winter track.
+        self.gravity = 195 if course == "moon" else 300
+        self.brake = -168 if course == "christmas" else -215
         self.x = self.speed = self.rise = self.spin = 0.0
         self.y, self.angle = axle(0)
         self.previous_x, self.previous_y, self.previous_angle = (
@@ -128,7 +140,7 @@ class Run:
             self.angle,
         )
         if not self.air and not self.tipping:
-            accel = 120 if pedal > 0 else -215 if pedal < 0 else -15
+            accel = 120 if pedal > 0 else self.brake if pedal < 0 else -15
             self.speed = max(
                 0,
                 min(
@@ -141,8 +153,7 @@ class Run:
         contact, slope = axle(self.x)
         # Compare the ballistic path to the arc under the two axles. Use
         # successive contact heights, avoiding an extra four terrain samples.
-        gravity = 300
-        self.rise -= gravity / HZ
+        self.rise -= self.gravity / HZ
         predicted = self.y + self.rise / HZ
         lean = (self.angle - slope + pi) % (2 * pi) - pi
         if self.tipping or (self.air and predicted <= contact + 18 and abs(lean) >= pi / 2):
