@@ -1,6 +1,7 @@
 """Standard-library tests of the exact simulation shipped in the MPK."""
 
 from array import array
+from math import sin, cos
 import json
 from pathlib import Path
 import sys
@@ -52,6 +53,63 @@ class RallyTests(unittest.TestCase):
                         self.assertEqual(frames % 256, 0)
             music_peak = peaks.pop("music")
             self.assertLess(music_peak + max(peaks.values()), 32768)
+
+        # Absolute peak bound with music, rev and a simultaneous effect.
+        peak = music_peak + peaks["rev"] * 28 // 32
+        self.assertLess(peak + max(peaks["pickup"], peaks["land"]), 32768)
+
+    def test_battery_on_last_tick_only_once(self):
+        r = Run()
+        r.x = r.battery_x
+        r.y, r.angle = axle(r.x)
+        r.power = 0.01
+        r.advance(0)
+        self.assertFalse(r.over)
+        self.assertAlmostEqual(r.power, 25.01 - 3.2 / HZ)
+        self.assertEqual(r.charge_flash, HZ)
+        power = r.power
+        r.advance(-1)
+        self.assertLess(r.power, power)
+        self.assertEqual(r.battery_x, 2220)
+
+    def test_missed_battery_does_not_block_the_next(self):
+        r = Run()
+        r.x = r.battery_x + 26
+        r.y, r.angle = axle(r.x)
+        r.power = 50
+        r.advance(-1)
+        self.assertLess(r.power, 50)
+        self.assertEqual(r.battery_x, 2220)
+        self.assertEqual(r.charge_flash, 0)
+
+    def test_coasting_recharges_past_five_km(self):
+        r = Run()
+        for _ in range(350 * HZ):
+            r.advance(0 if r.air else 1)
+            self.assertLessEqual(r.power, 100)
+        self.assertFalse(r.over)
+        self.assertGreater(r.distance(), 5000)
+
+    def test_steep_landing_and_countersteer(self):
+        for lean in (1.46, 1.62, -1.62):
+            r = Run()
+            r.air, r.rise = 10, -12
+            r.y += 18
+            r.angle += lean
+            for _ in range(HZ):
+                r.advance(-1 if lean > 0 else 1)
+            self.assertFalse(r.tipping)
+            self.assertFalse(r.over)
+
+    def test_roll_requires_visible_helmet_contact(self):
+        r = Run()
+        for _ in range(40 * HZ):
+            r.advance(1)
+            if r.over:
+                break
+        self.assertEqual(r.over, "ROLLED!")
+        c, s = cos(r.angle), sin(r.angle)
+        self.assertLessEqual(r.y - 4*s + 28*c - 13, height(r.x - 4*c - 28*s))
 
     def test_smooth_repeat(self):
         for x in range(-200, 3 * LENGTH):

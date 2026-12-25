@@ -16,13 +16,14 @@ After the Lightning Piggy wordmark, the title screen shows your best distance. T
 
 ## Play
 
-Install [Piggy-Rally.mpk](Piggy-Rally.mpk) version 1.1.3 with the MicroPythonOS app installer and launch **Piggy Rally**. Hold the right side to accelerate or the left side to brake. These controls also work on the title screen, where the central **Hold to Drive** button accelerates too. Lift to coast. In the air, the right side raises the nose and the left lowers it. Coast over crests to land on both wheels.
+Install [Piggy-Rally.mpk](Piggy-Rally.mpk) version 1.1.4 with the MicroPythonOS app installer and launch **Piggy Rally**. Hold the right side to accelerate or the left side to brake. These controls also work on the title screen, where the central **Hold to Drive** button accelerates too. Lift to coast. In the air, the right side raises the nose and the left lowers it. Coast over crests to land on both wheels.
 
-Collect golden sparks to recharge. Rolling the buggy or draining the battery ends the run. A chequered flag marks your previous best. Tap **Retry** and hold a pedal to start a fresh run. To pause, tap the top strip, slide a finger up from a pedal into the strip, swipe in from the left edge or pull down the system drawer. Choose **Resume** to continue or **Exit** to leave. The longest completed distance is stored locally in SharedPreferences. Closing a paused run abandons it.
+Collect golden sparks for a small top-up of 3.2 percentage points each. Look for the first **green battery at 99 m**, then another every 123 m. Each restores up to 25 percentage points and flashes **CHARGED** below the meter. Lift off the accelerator in the air to save power. If the buggy tips onto one wheel, press the opposite pedal to bring it back. A rollover ends the run when the helmet hits the road. Running out of power also ends the run. A chequered flag marks your previous best. Tap **Retry** and hold a pedal to start a fresh run. To pause, tap the top strip, slide a finger up from a pedal into the strip, swipe in from the left edge or pull down the system drawer. Choose **Resume** to continue or **Exit** to leave. The longest completed distance is stored locally in SharedPreferences. Closing a paused run abandons it.
 
-The speaker button on the title, pause and results screens cycles through **ALL** for music and effects, **FX** for effects alone, and **OFF** to mute both. The choice is saved on the device. Music runs while driving. Starting the engine, collecting sparks, landing a jump and ending a run each have a separate cue.
+The speaker button on the title, pause and results screens cycles through **ALL** for music and effects, **FX** for effects alone, and **OFF** to mute both. The choice is saved on the device. Music runs while driving. Pressing the accelerator gives an immediate rev. The pitch follows speed, then drops as you lift off. Pickups and landing sounds play over the engine. A short cartoon crack marks a rollover.
 
 ![Day](screenshots/320x240-day.png)
+![Green battery on the track](screenshots/320x240-battery.png)
 ![Sunset](screenshots/320x240-sunset.png)
 ![Night](screenshots/320x240-night.png)
 

@@ -1,7 +1,7 @@
 """Piggy Rally simulation. Up is positive. One world unit is a virtual pixel."""
 
 from array import array
-from math import sin, atan, pi
+from math import cos, sin, atan, pi
 
 HZ = 60
 LENGTH = 8192
@@ -50,6 +50,12 @@ def spark(i):
     return x, height(x) + (35 if offset == 1 else 28)
 
 
+# A green battery sits halfway between two spark groups every 123 m.
+FIRST_BATTERY = 990
+BATTERY_SPACING = 5 * 246
+BATTERY_CHARGE = 25
+
+
 class Pose:
     """One reusable interpolated view. Game logic always uses the fixed-step Run."""
 
@@ -71,9 +77,13 @@ class Run:
         )
         self.pose = Pose(self)
         self.road_angle = self.angle
+        self.tipping = False
         self.air = 0
         self.power = 100
         self.coins = self.next_spark = self.flash = 0
+        self.battery_x = FIRST_BATTERY
+        self.battery_y = height(self.battery_x) + 28
+        self.charge_flash = 0
         self.over = ""
 
     def interpolate(self, fraction):
@@ -87,6 +97,28 @@ class Run:
     def distance(self):
         return int(self.x / 10)
 
+    def _tip(self, pedal, slope):
+        # A near-vertical landing can balance on one tyre. Give the player
+        # time to countersteer before the helmet actually touches the road.
+        lean = (self.angle - slope + pi) % (2 * pi) - pi
+        direction = 1 if lean > 0 else -1
+        self.speed *= 0.94
+        self.spin = self.spin * 0.97 + (pedal * 7 - direction * 13 * cos(lean)) / HZ
+        self.angle = (self.angle + self.spin / HZ + pi) % (2 * pi) - pi
+        c, s = cos(self.angle), sin(self.angle)
+        # Wheel centres are 20 px either side of the axle midpoint.
+        self.y = max(height(self.x - 20*c) + 20*s, height(self.x + 20*c) - 20*s) + 11
+        self.road_angle = slope
+        self.rise = 0
+        self.air = 0
+        # Helmet centre (-4, 28), radius 13, in the unrotated buggy sprite.
+        head_x = self.x - 4*c - 28*s
+        head_y = self.y - 4*s + 28*c
+        if head_y - 13 <= height(head_x):
+            self.over = "ROLLED!"
+        elif abs(lean) < 1.28:
+            self.tipping = False
+
     def advance(self, pedal):
         if self.over:
             return
@@ -95,7 +127,7 @@ class Run:
             self.y,
             self.angle,
         )
-        if not self.air:
+        if not self.air and not self.tipping:
             accel = 120 if pedal > 0 else -215 if pedal < 0 else -15
             self.speed = max(
                 0,
@@ -112,7 +144,13 @@ class Run:
         gravity = 300
         self.rise -= gravity / HZ
         predicted = self.y + self.rise / HZ
-        if predicted > contact + (0 if self.air else 0.003):
+        lean = (self.angle - slope + pi) % (2 * pi) - pi
+        if self.tipping or (self.air and predicted <= contact + 18 and abs(lean) >= pi / 2):
+            self.tipping = True
+            self._tip(pedal, slope)
+            if self.over:
+                return
+        elif predicted > contact + (0 if self.air else 0.003):
             if not self.air:
                 self.spin = 0
             self.y = predicted
@@ -120,11 +158,8 @@ class Run:
             self.spin = self.spin * 0.983 + (pedal * 2.5 - 0.7) / HZ
             self.angle = (self.angle + self.spin / HZ + pi) % (2 * pi) - pi
         else:
-            error = (slope - self.angle + pi) % (2 * pi) - pi
+            error = -lean
             if self.air:
-                if abs(error) > 1.44:
-                    self.over = "ROLLED!"
-                    return
                 self.rise = (axle(self.x + 2)[0] - axle(self.x - 2)[0]) * self.speed / 4
                 self.spin *= 0.15
             else:
@@ -146,5 +181,16 @@ class Run:
             self.next_spark += 1
         elif sx < self.x - 24:
             self.next_spark += 1
+        if self.charge_flash:
+            self.charge_flash -= 1
+        dx = self.battery_x - self.x
+        # Test the pickup before depletion, including the last powered step.
+        collected = -25 <= dx < 25 and abs(self.battery_y - self.y - 10) < 27
+        if collected:
+            self.power = min(100, self.power + BATTERY_CHARGE)
+            self.charge_flash = HZ
+        if collected or dx < -25:
+            self.battery_x += BATTERY_SPACING
+            self.battery_y = height(self.battery_x) + 28
         if self.power <= 0:
             self.over = "NO POWER"

@@ -375,6 +375,17 @@ poly("#ec7912", 7, 3, 10, 3, 8, 7, 11, 7, 5, 12, 7, 8, 4, 8)
 rect(3, 4, 2, 2, WHITE)
 rect(5, 3, 2, 1, WHITE)
 art["spark"] = im
+
+# High contrast casing and a lightning bolt distinguish the recharge from coins.
+canvas(25, 21)
+rect(21, 6, 4, 9, INK)
+rect(22, 8, 2, 5, WHITE)
+for i, shade in enumerate((INK, WHITE, INK, "#0b8d61", "#64f084")):
+    rect(i, 1 + i, 22 - 2 * i, 19 - 2 * i, shade)
+rect(4, 5, 14, 2, "#c8ff90")
+poly(INK, 11, 1, 18, 1, 14, 8, 19, 8, 7, 20, 9, 13, 4, 13)
+poly("#ffe342", 12, 3, 15, 3, 11, 10, 15, 10, 9, 16, 11, 11, 7, 11)
+art["battery"] = im
 for d in (-1, 1):
     for pressed in (0, 1):
         canvas(37, 37)

@@ -170,7 +170,7 @@ class PiggyRally(Activity):
             )[k % 5]
             self.put(name, x - left - dx, camera - int(height(x)) - dy)
         marker = self.best * 10 - left
-        if self.best and -24 <= marker <= w:
+        if self.mode != "impact" and self.best and -24 <= marker <= w:
             # The flag marks the previous best distance, with no collision.
             at = camera - int(height(self.best * 10)) - 49
             f.fill_rect(marker, at, 3, 54, INK)
@@ -202,6 +202,9 @@ class PiggyRally(Activity):
             if x - left > w + 8:
                 break
             self.put("spark", x - left - 7, camera - int(y) - 7)
+        bx = run.battery_x - left
+        if -12 <= bx <= w + 12:
+            self.put("battery", bx - 12, camera - int(run.battery_y) - 10)
         cy = camera - int(run.y)
         if run.speed > 40 and not run.air:
             for i in range(4):
@@ -269,6 +272,9 @@ class PiggyRally(Activity):
             self.sound_button(
                 75 if self.round else pad + 24, 38 if self.round else top + 8
             )
+        elif self.mode == "impact":
+            # Keep the contact visible before the score panel covers it.
+            self.text("CRACK!", w * 35 // 100, max(8, cy - 54), 2)
         elif self.mode == "driving":
             self.plate(pad, top, 40, 15, 0x2950)
             f.fill_rect(pad + 40, top + 4, 3, 7, INK)
@@ -276,6 +282,8 @@ class PiggyRally(Activity):
             for i in range(5):
                 if run.power > 20 * i:
                     f.fill_rect(pad + 4 + i * 6, top + 4, 5, 7, c)
+            if run.charge_flash:
+                self.text("CHARGED", pad + 21, top + 18)
             self.text("%dm" % run.distance(), mid, top, 2)
             counter_x = mid - 19 if self.round else w - pad - 70
             counter_y = top - 20 if self.round else top
@@ -316,6 +324,8 @@ class PiggyRally(Activity):
         self.intro.dismiss()
         x, y = self.point()
         self.steering = False
+        if self.mode == "impact":
+            return
         if self.mode == "end" and time.ticks_diff(time.ticks_ms(), self.ended) < 350:
             return
         if (
@@ -366,8 +376,7 @@ class PiggyRally(Activity):
     def set_pedal(self, pedal):
         if self.pedal == pedal:
             return
-        if pedal == 1 and not self.run.air and self.run.speed < 50:
-            self.audio.effect("rev")
+        self.audio.engine(pedal == 1, self.run.speed)
         # Give taps shorter than a display frame one physics step.
         self.pending_pedal = self.pedal = pedal
 
@@ -393,6 +402,7 @@ class PiggyRally(Activity):
             if event and event.get_code() == lv.EVENT.RELEASED:
                 self.finish()
             return
+        self.audio.engine(False, self.run.speed)
         self.pedal = 0
         self.steering = False
 
@@ -410,6 +420,11 @@ class PiggyRally(Activity):
             self.mode = "pause"
 
     def tick(self, timer):
+        if self.mode == "impact":
+            if time.ticks_diff(time.ticks_ms(), self.ended) >= 450:
+                self.mode = "end"
+                self.draw()
+            return
         if self.mode != "driving":
             return
         if self.drawer.drawer_open:
@@ -430,10 +445,11 @@ class PiggyRally(Activity):
             self.run.advance(self.pending_pedal or self.pedal)
             self.pending_pedal = 0
             if self.run.over:
-                self.mode = "end"
+                rolled = self.run.over == "ROLLED!"
+                self.mode = "impact" if rolled else "end"
                 self.ended = now
                 self.release(None)
-                self.audio.finish("crash")
+                self.audio.finish("crash" if rolled else "land")
                 if self.run.distance() > self.best:
                     self.new_best = True
                     self.best = self.run.distance()
@@ -442,10 +458,12 @@ class PiggyRally(Activity):
                     except OSError:
                         pass
                 break
-            if self.run.coins > coins:
+            if self.run.coins > coins or self.run.charge_flash == HZ:
                 self.audio.effect("pickup")
             elif air >= 12 and not self.run.air:
                 self.audio.effect("land")
+        if self.mode == "driving" and self.pedal == 1:
+            self.audio.engine(True, self.run.speed)
         self.draw()
 
     def onPause(self, screen):

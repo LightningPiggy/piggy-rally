@@ -61,6 +61,11 @@ class Events:
         self.log.append("start")
         self.audio.start()
 
+    def engine(self, pressed, speed):
+        if pressed and not self.audio.throttle:
+            self.log.append("rev")
+        self.audio.engine(pressed, speed)
+
     def effect(self, name):
         self.log.append(name)
         self.audio.effect(name)
@@ -223,7 +228,7 @@ else:
     assert game.mode == "driving"
     assert events[-1] == "start" and not sink.opened
     tap(x, y)
-    assert sink.opened and sound.fx and not sound.music
+    assert sink.opened and sound.motor and not sound.music
     t.wait_for_render(3)
     assert not sound.failed
     game.onPause(game.screen)
@@ -237,7 +242,7 @@ else:
     assert game.sound == "all"
     tap(mid + 44, game.h // 2 + 34)
     touch(x, y)
-    marks = [(6, "day"), (155, "sunset"), (303, "night")]
+    marks = [(6, "day"), (90, "battery"), (100, "charged"), (155, "sunset"), (303, "night")]
     airborne = False
     start = time.ticks_us()
     for i in range(1200):
@@ -261,6 +266,10 @@ else:
         ms,
     )
     assert game.run.over == "ROLLED!" and not marks and airborne
+    assert game.mode == "impact"
+    snap("impact")
+    game.ended = time.ticks_add(game.ended, -451)
+    step()
     assert game.mode == "end" and game.best == game.run.distance()
     assert mpos.SharedPreferences(APP).get_int("best", 0) == game.best
     assert game.run.coins > 30
@@ -269,7 +278,7 @@ else:
     t.wait_for_render(3)
     assert not sound.failed
     assert events.count("crash") == 1 and events[-1] == "crash"
-    assert events.count("pickup") == game.run.coins and events.count("land") >= 1
+    assert events.count("pickup") == game.run.coins + 3 and events.count("land") >= 1
     snap("roll")
     touch(x, y, False)
     best = game.best
@@ -290,7 +299,7 @@ else:
         if game.run.over:
             break
     assert game.run.over == "NO POWER" and game.best == best
-    assert events.count("crash") == 2
+    assert events.count("crash") == 1 and events[-1] == "land"
     time.sleep_ms(360)
     for mode in ("effects", "off"):
         tap(game.sound_x, game.sound_y)

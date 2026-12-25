@@ -112,3 +112,46 @@ class AudioTests(unittest.TestCase):
         self.audio.effect("pickup")
         self.audio.stop()
         self.assertEqual(self.events, ["idle", "cancel", "release"])
+
+    def test_rev_follows_speed_and_restarts_over_pickups(self):
+        a = self.audio
+        self.sink.write = lambda data: 2 * len(data)
+        a.mode("effects")
+        a.start()
+        a.engine(True, 0)
+        for _ in range(12):
+            a._write()
+        self.assertTrue(any(a.buffer))
+        idle_pitch = a.pitch
+        a.engine(True, 180)
+        for _ in range(45):
+            a._write()
+        self.assertGreater(a.pitch, idle_pitch)
+        self.assertTrue(any(a.buffer))
+        a.engine(False, 180)
+        for _ in range(14):
+            a._write()
+        self.assertFalse(any(a.buffer))
+        a.effect("pickup")
+        effect = a.fx
+        a.engine(True, 150)
+        a._write()
+        self.assertGreater(a.gain, 0)
+        self.assertIs(a.fx, effect)
+        self.assertEqual(self.events.count("enable"), 1)
+        a.finish("crash")
+        self.assertFalse(a.throttle)
+        self.assertEqual(a.gain, 0)
+
+    def test_quick_tap_and_mute(self):
+        a = self.audio
+        a.mode("effects")
+        a.start()
+        a.engine(True, 75)
+        a.engine(False, 75)
+        a._pump(self.timer)
+        self.assertTrue(any(a.buffer))
+        a.mode("off")
+        a.engine(True, 100)
+        self.assertIsNone(a.sink)
+        self.assertEqual(a.gain, 0)

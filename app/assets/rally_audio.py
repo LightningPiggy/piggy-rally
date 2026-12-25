@@ -1,4 +1,4 @@
-"""One PCM output for a loop and a short effect, both from packaged WAV files."""
+"""Mix music, variable-speed engine and one-shot effects into one PCM output."""
 
 from array import array
 import time
@@ -31,6 +31,10 @@ class GameAudio:
         self.failed = False
         self._on_close = self.pending = None
         self.tail = 0
+        self.motor = None
+        self.phase = self.gain = self.attack = 0
+        self.pitch = self.target_pitch = 176
+        self.throttle = False
 
     def mode(self, mode):
         if mode == self.setting:
@@ -81,11 +85,57 @@ class GameAudio:
             except Exception as error:
                 self._fail(error)
 
+    def engine(self, pressed, speed):
+        if not self.running or self.setting == "off":
+            return
+        if pressed and not self.throttle:
+            # Load once per game. Crossfade the loop boundary with the 16 ms
+            # immediately preceding the loop, using the existing rev sample.
+            try:
+                if self.motor is None:
+                    with _track("rev") as f:
+                        f.seek(44 + 2 * (4096 - 256))
+                        lead = array("h", f.read(512))
+                        motor = array("h", f.read(8192 * 2))
+                    if len(motor) != 8192:
+                        raise ValueError("Incomplete engine sample")
+                    for i in range(256):
+                        motor[-256+i] = (motor[-256+i]*(256-i) + lead[i]*i) >> 8
+                    self.motor = motor
+                self.failed = False
+                self._open()
+            except Exception as error:
+                self._fail(error)
+                self.throttle = True  # Retry only on the next press.
+                return
+            self.attack = 6  # A short tap still gets a 96 ms burst.
+        self.throttle = pressed
+        self.target_pitch = 176 + int(speed) if pressed else 144
+
+    def _mix_engine(self, out):
+        # 8-bit fractional phase keeps the audio continuous through speed
+        # changes. The transient adds revs as soon as the pedal goes down.
+        target = self.target_pitch
+        if self.attack:
+            self.attack -= 1
+            target += 44
+        step = self.pitch + max(-14, min(22, target - self.pitch))
+        self.pitch = step
+        gain = self.gain
+        if self.throttle or self.attack:
+            gain = min(28 if self.attack else 23, gain + 10)
+        else:
+            gain = max(0, gain - 2)
+        self.gain = gain
+        pos, motor = self.phase, self.motor
+        # 8192 samples, 256 fractional positions per sample.
+        for i in range(_SAMPLES):
+            out[i] += (motor[pos >> 8] * gain) >> 5
+            pos = (pos + step) & 0x1fffff
+        self.phase = pos
+
     def effect(self, name):
         if self.setting == "off" or self.failed:
-            return
-        # A tap shouldn't cut off a reward.
-        if self.fx is not None and name == "rev":
             return
         try:
             if self.fx:
@@ -96,7 +146,8 @@ class GameAudio:
             self._fail(error)
 
     def finish(self, name):
-        self.running = False
+        self.running = self.throttle = False
+        self.attack = self.gain = 0
         if self.music:
             self.music.close()
             self.music = None
@@ -114,7 +165,8 @@ class GameAudio:
             for _ in range(12):
                 if time.ticks_diff(now, self.due) < 0:
                     break
-                if self.pending is None and self.music is None and self.fx is None:
+                if (self.pending is None and self.music is None and self.fx is None
+                        and not (self.throttle or self.attack or self.gain)):
                     if not self.running:
                         if time.ticks_diff(now, self.tail) >= 0:
                             self._close()
@@ -140,9 +192,11 @@ class GameAudio:
         else:
             out[:] = self.silent
         volume = max(0, min(100, self.manager.get_volume()))
+        if self.motor is not None and (self.throttle or self.attack or self.gain):
+            self._mix_engine(out)
         if self.fx:
             count = self.fx.readinto(self.overlay) // 2
-            # The packaged peaks leave headroom for both tracks at full volume.
+            # Engine, music and effect peaks are bounded together in the tests.
             for i in range(count):
                 out[i] += self.overlay[i]
             if count < _SAMPLES:
@@ -180,6 +234,8 @@ class GameAudio:
             self.timer.delete()
             self.timer = None
         self.pending = None
+        self.throttle = False
+        self.attack = self.gain = 0
         if self._on_close:
             try:
                 self._on_close()

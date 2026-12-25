@@ -149,3 +149,13 @@ class ControlsTests(unittest.TestCase):
         for _ in range(4):
             expected.advance(1)
         self.assertAlmostEqual(self.game.run.x, expected.x)
+
+    def test_reapply_gas_at_speed_in_midair(self):
+        self.game.run.speed = 159
+        self.game.run.air = 3
+        self.press(270, 155)
+        self.game.audio.engine.assert_called_with(True, 159)
+        self.game.release(None)
+        self.game.audio.engine.assert_called_with(False, 159)
+        self.press(270, 155)
+        self.game.audio.engine.assert_called_with(True, 159)
