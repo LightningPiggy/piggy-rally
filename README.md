@@ -1,0 +1,47 @@
+# Piggy Rally
+
+![Piggy Rally pixel art](docs/social-preview.png)
+
+A one-finger desert driving game for MicroPythonOS. Ride through daylight, sunset and moonlight in a blue lightning buggy. The course and pixel art are original. The game runs offline. Its music and effects are included in the package.
+
+![Piggy Rally in the desktop emulator](screenshots/800x480-day.png)
+
+## Title screen
+
+After the Lightning Piggy wordmark, the title screen shows your best distance. Tap the speaker to change the sound or **×** to leave before starting.
+
+| 800 × 480 | 240 × 320 |
+| --- | --- |
+| ![Piggy Rally on Daddy Piggy](screenshots/800x480-title.png) | ![Piggy Rally on Piglet](screenshots/240x320-title.png) |
+
+## Play
+
+Install [Piggy-Rally.mpk](Piggy-Rally.mpk) version 1.1.3 with the MicroPythonOS app installer and launch **Piggy Rally**. Hold the right side to accelerate or the left side to brake. These controls also work on the title screen, where the central **Hold to Drive** button accelerates too. Lift to coast. In the air, the right side raises the nose and the left lowers it. Coast over crests to land on both wheels.
+
+Collect golden sparks to recharge. Rolling the buggy or draining the battery ends the run. A chequered flag marks your previous best. Tap **Retry** and hold a pedal to start a fresh run. To pause, tap the top strip, slide a finger up from a pedal into the strip, swipe in from the left edge or pull down the system drawer. Choose **Resume** to continue or **Exit** to leave. The longest completed distance is stored locally in SharedPreferences. Closing a paused run abandons it.
+
+The speaker button on the title, pause and results screens cycles through **ALL** for music and effects, **FX** for effects alone, and **OFF** to mute both. The choice is saved on the device. Music runs while driving. Starting the engine, collecting sparks, landing a jump and ending a run each have a separate cue.
+
+![Day](screenshots/320x240-day.png)
+![Sunset](screenshots/320x240-sunset.png)
+![Night](screenshots/320x240-night.png)
+
+The buggy follows both wheel contacts. Its suspension settles the chassis after a jump. Physics runs in fixed 60 Hz steps and the display interpolates between them, with a four-step catch-up limit after a stall.
+
+## Build and check
+
+Run these from the project root with Python 3. The included artwork is ready to package. Regenerating it with `python3 scripts/art.py` and running desktop tests require Pillow 12.1 or later.
+
+```sh
+python3 package.py
+python3 -m unittest discover -s tests -v
+python3 tests/run_desktop.py /path/to/MicroPythonOS
+```
+
+The desktop runner needs a built Linux emulator at `lvgl_micropython/build/lvgl_micropy_unix`. It extracts the MPK into temporary filesystems, starts it through AppManager, sends simulated touch input, accelerates the game clock, and reopens it in a second process to verify the best distance and sound preference. Tests use a dummy audio output, without speaker playback. It saves [screenshots](screenshots/) at 320×240, 240×320, 320×170, 800×480 and 720×720. Square displays use inset controls for a circular bezel.
+
+Tested with the MicroPythonOS 0.25.0 desktop runtime and an 8 MiB heap. The supplied Unix executable faults on interpreter teardown even for a one-line script. The runner checks the completed assertions and stops each process after its success signal. A separate USB check on an 800 × 480 ESP32-P4 running MicroPythonOS 0.25.0 verified installation, launch, simulated touch input and non-silent PCM with the amplifier enabled. The check did not measure physical touch accuracy, speaker quality or sustained frame rate.
+
+## Credits and security
+
+The opening wordmark comes from the [Lightning Piggy app](https://github.com/LightningPiggy/LightningPiggyApp). See the [MIT licence](LICENSE.md) and [security policy](SECURITY.md).

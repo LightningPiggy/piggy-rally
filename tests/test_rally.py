@@ -1,0 +1,117 @@
+"""Standard-library tests of the exact simulation shipped in the MPK."""
+
+from array import array
+import json
+from pathlib import Path
+import sys
+import unittest
+import wave
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app/assets"))
+from rally_course import HZ, Run, axle, height, LENGTH, spark  # noqa: E402
+
+
+class RallyTests(unittest.TestCase):
+    def test_release(self):
+        with ZipFile(ROOT / "Piggy-Rally.mpk") as archive:
+            root, manifest, *assets = archive.namelist()
+            self.assertEqual(root, "com.lightningpiggy.rally/")
+            self.assertEqual(manifest, root + "MANIFEST.JSON")
+            self.assertEqual(json.loads(archive.read(manifest))["fullname"] + "/", root)
+            self.assertIn(root + "assets/piggy_rally.py", assets)
+            for name in archive.namelist()[1:]:
+                self.assertEqual(
+                    archive.read(name), (ROOT / "app" / name[len(root) :]).read_bytes()
+                )
+
+    def test_sound_assets(self):
+        with ZipFile(ROOT / "Piggy-Rally.mpk") as archive:
+            root = archive.namelist()[0]
+            self.assertIn(root + "assets/rally_audio.py", archive.namelist())
+            peaks = {}
+            for name in ("music", "crash", "rev", "land", "pickup"):
+                with (
+                    archive.open(root + "res/rally_" + name + ".wav") as f,
+                    wave.open(f) as audio,
+                ):
+                    self.assertEqual(audio.getnchannels(), 1)
+                    self.assertEqual(audio.getframerate(), 16000)
+                    self.assertEqual(audio.getsampwidth(), 2)
+                    frames = audio.getnframes()
+                    self.assertGreater(frames, 0)
+                    samples = array("h", audio.readframes(frames))
+                    if sys.byteorder == "big":
+                        samples.byteswap()
+                    self.assertEqual(len(samples), frames)
+                    self.assertEqual(f.tell(), 44 + frames * 2)
+                    peaks[name] = max(map(abs, samples))
+                    self.assertGreater(peaks[name], 0)
+                    if name == "music":
+                        self.assertEqual(frames % 256, 0)
+            music_peak = peaks.pop("music")
+            self.assertLess(music_peak + max(peaks.values()), 32768)
+
+    def test_smooth_repeat(self):
+        for x in range(-200, 3 * LENGTH):
+            self.assertLess(abs(height(x) - height(x + 1)), 1.6)
+            if x > 2010:
+                self.assertAlmostEqual(height(x), height(x + LENGTH))
+
+    def test_coasting_outruns_full_throttle(self):
+        full, coast = Run(), Run()
+        jumped = False
+        for _ in range(60 * HZ):
+            full.advance(1)
+            coast.advance(0 if coast.air else 1)
+            jumped |= coast.air > 18
+        self.assertTrue(jumped)
+        self.assertEqual(full.over, "ROLLED!")
+        self.assertGreater(full.distance(), 300)
+        self.assertFalse(coast.over)
+        self.assertGreater(coast.distance(), full.distance() + 300)
+        self.assertGreater(coast.coins, 60)
+
+    def test_brake(self):
+        run = Run()
+        for _ in range(HZ):
+            run.advance(1)
+        self.assertGreater(run.speed, 50)
+        for _ in range(HZ):
+            run.advance(-1)
+        self.assertEqual(run.speed, 0)
+
+    def test_no_power(self):
+        run = Run()
+        for _ in range(HZ * 35):
+            run.advance(-1)
+        self.assertEqual(run.over, "NO POWER")
+        self.assertEqual(run.distance(), 0)
+        run.advance(1)
+        self.assertEqual(run.speed, 0)
+
+    def test_spark_once(self):
+        run = Run()
+        run.x = spark(0)[0]
+        run.y, run.angle = axle(run.x)
+        run.power = 50
+        for _ in range(10):
+            run.advance(-1)
+        self.assertGreater(run.power, 50)
+        self.assertEqual(run.coins, 1)
+        self.assertEqual(run.next_spark, 1)
+
+    def test_midair_controls(self):
+        for pedal in (-1, 1):
+            run = Run()
+            run.air = 1
+            run.y += 60
+            run.angle = 0
+            for _ in range(12):
+                run.advance(pedal)
+            self.assertGreater(run.angle * pedal, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

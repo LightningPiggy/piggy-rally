@@ -1,0 +1,16 @@
+{
+  "name": "Piggy Rally",
+  "publisher": "Lightning Piggy",
+  "short_description": "Race a lightning buggy across a pixel-art desert.",
+  "long_description": "Drive through the day, sunset and night. Collect sparks for battery power, balance your buggy over jumps and beat your best distance. Choose music and effects, effects only or silent play.",
+  "fullname": "com.lightningpiggy.rally",
+  "version": "1.1.3",
+  "category": "game",
+  "activities": [
+    {
+      "entrypoint": "assets/piggy_rally.py",
+      "classname": "PiggyRally",
+      "intent_filters": [{"action": "main", "category": "launcher"}]
+    }
+  ]
+}
