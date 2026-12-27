@@ -118,6 +118,26 @@ class ControlsTests(unittest.TestCase):
         self.press(104, 214)
         self.assertEqual(self.game.pedal, 1)
 
+    def test_hold_left_brakes_then_reverses(self):
+        self.press(285, 210)
+        for _ in range(20):
+            self.now += 50
+            self.game.tick(None)
+        self.game.release(None)
+        self.press(32, 210)
+        for _ in range(30):
+            self.now += 50
+            self.game.tick(None)
+            if self.game.run.speed == 0:
+                break
+        self.assertEqual(self.game.run.speed, 0)
+        stopped = self.game.run.x
+        for _ in range(11):
+            self.now += 50
+            self.game.tick(None)
+        self.assertLess(self.game.run.x, stopped)
+        self.assertLess(self.game.run.speed, 0)
+
     def test_slide_off_pedal_pauses_and_releases(self):
         self.press(294, 214)
         self.game.draw.assert_not_called()

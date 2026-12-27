@@ -1,6 +1,7 @@
 """Five by seven hand-lettering for the pixel HUD and title."""
 
 GLYPHS = {
+    "%": "19190204081313",
     ".": "00000000000606",
     "v": "00001111110a04",
     "+": "0004041f040400",

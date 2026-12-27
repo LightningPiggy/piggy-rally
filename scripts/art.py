@@ -490,4 +490,8 @@ icon = art["sky0"].crop((23, 76, 87, 140))
 # Straight-on pixel grid preserves the eye, badge and nostrils at icon size.
 s = art["buggy0"].crop((10, -4, 74, 60))
 icon.paste(s, mask=s.convert("L").point(lambda x: 255 if x else 0))
+# Match the 12 px launcher corners used by Flappy Pig.
+mask = Image.new("L", (64, 64))
+ImageDraw.Draw(mask).rounded_rectangle((0, 0, 63, 63), radius=12, fill=255)
+icon.putalpha(mask)
 icon.save(APP / "icon_64x64.png")

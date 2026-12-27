@@ -1,42 +1,63 @@
+<p align="center">
+  <img src="docs/social-preview.png" width="100%" alt="Piggy Rally · Lightning Piggy">
+</p>
+
+<p align="center">
+  <a href="https://github.com/LightningPiggy/piggy-rally/releases/download/v1.2.7/Piggy-Rally.mpk"><img width="420" src="docs/download.svg" alt="Download Piggy Rally v1.2.7 for MicroPythonOS"></a>
+</p>
+
+<p align="center">
+  <strong>LIGHTNING PIGGY ARCADE</strong>　⚡　MicroPythonOS 0.25.0　·　Offline　·　One finger<br>
+  <a href="#play">Controls</a>　·　<a href="https://github.com/LightningPiggy/piggy-rally/releases/tag/v1.2.7">Release notes</a>　·　<a href="app/assets/">Source</a>　·　<a href="tests/">Tests</a>　·　<a href="LICENSE.md">MIT</a>
+</p>
+
 # Piggy Rally
 
-![Piggy Rally pixel art](docs/social-preview.png)
+**One pig. Two pedals. A suspicious lack of roads on the Moon.**
 
-A one-finger driving game for MicroPythonOS. Take the blue lightning buggy through the desert, over lunar craters or past a snow-covered village. The game runs offline. Its music and effects are included in the package.
+Race the blue lightning buggy as far as a charge will take you. Grab green batteries, balance on the crests and leave your old record behind at the chequered flag.
 
-![Piggy Rally in the desktop emulator](screenshots/800x480-day.png)
+| 🌵 Desert | 🌙 Moon | 🎄 Christmas |
+| :---: | :---: | :---: |
+| ![Desert](screenshots/320x240-day.png) | ![Moon](screenshots/320x240-moon.png) | ![Christmas](screenshots/320x240-christmas.png) |
+| Carry speed into the hills. | Gravity is 57% lower. Coast on long jumps. | Brake early on the snow. |
 
-## Title screen
-
-After the Lightning Piggy wordmark, the title screen shows the installed version and your best distance for the selected course. Tap the speaker to change the sound or **×** to leave before starting.
-
-| 800 × 480 | 240 × 320 |
-| --- | --- |
-| ![Piggy Rally on Daddy Piggy](screenshots/800x480-title.png) | ![Piggy Rally on Piglet](screenshots/240x320-title.png) |
-
-## Choose a course
-
-Tap the gold arrows under **Piggy Rally** to change course. The backdrop changes immediately. Your last selection and best distance on each course are saved locally. Your original record stays with **Desert**. After a run, tap **Retry** to choose again.
-
-| Desert | Moon | Christmas |
-| --- | --- | --- |
-| ![Desert](screenshots/800x480-day.png) | ![Moon](screenshots/800x480-moon.png) | ![Christmas](screenshots/800x480-christmas.png) |
-| The original ride through the mesas. | Lower gravity keeps you airborne longer. Ease off early. | Snow reduces braking power. Begin slowing down before the crest. |
-
-The hills build up over the first 200 m. From 450 m to 1,950 m their height increases gradually by another 14%, then levels off. The battery spacing stays the same on every course.
+**Hill challenge**　Can you reach **2,000 m** on all three courses? Each course keeps its own record. Tap the gold arrows on the title screen to pick a route.
 
 ## Play
 
-Install [Piggy-Rally.mpk](Piggy-Rally.mpk) version 1.2.0 with the MicroPythonOS app installer and launch **Piggy Rally**. Hold the right side to accelerate or the left side to brake. These controls also work on the title screen, where the central **Hold to Drive** button accelerates too. Lift to coast. In the air, the right side raises the nose and the left lowers it. Coast over crests to land on both wheels.
+Install [Piggy-Rally.mpk](Piggy-Rally.mpk) with the MicroPythonOS app installer. Hold **Drive** to set off.
 
-Collect golden sparks for a small top-up of 3.2 percentage points each. Look for the first **green battery at 99 m**, then another every 123 m. Each restores up to 25 percentage points and flashes **CHARGED** below the meter. Lift off the accelerator in the air to save power. If the buggy tips onto one wheel, press the opposite pedal to bring it back. A rollover ends the run when the helmet hits the road. Running out of power also ends the run. A chequered flag marks your previous best. Tap **Retry** and hold a pedal to start a fresh run. To pause, tap the top strip, slide a finger up from a pedal into the strip, swipe in from the left edge or pull down the system drawer. Choose **Resume** to continue or **Exit** to leave. The longest completed distance is stored locally in SharedPreferences. Closing a paused run abandons it.
+| Pedal | On the ground | In the air |
+| --- | --- | --- |
+| Right | Accelerate | Nose up |
+| Left | Brake, then hold for 0.2 s after stopping to reverse | Nose down |
+| Neither | Coast or roll back for a run-up | Let gravity do the work |
 
-The speaker button on the title, pause and results screens cycles through **ALL** for music and effects, **FX** for effects alone, and **OFF** to mute both. The choice is saved on the device. Music runs while driving. Pressing the accelerator gives an immediate rev. The pitch follows speed, then drops as you lift off. Pickups and landing sounds play over the engine. A short cartoon crack marks a rollover.
+Aim to land on both wheels. If you tip onto one wheel, press the opposite pedal to recover. A helmet strike or an empty battery ends your run.
 
-![Day](screenshots/320x240-day.png)
-![Green battery on the track](screenshots/320x240-battery.png)
-![Sunset](screenshots/320x240-sunset.png)
-![Night](screenshots/320x240-night.png)
+| Charge up | Catch some air | Beat your best |
+| :---: | :---: | :---: |
+| ![Battery](screenshots/320x240-battery.png) | ![Jump](screenshots/320x240-jump.png) | ![Record](screenshots/320x240-record.png) |
+
+### The road to 3,000 m
+
+The first green battery is at **99 m**. Full throttle should leave about a quarter of a tank. After that, batteries appear every **123 m** and refill the whole tank, even in mid-air. Each golden spark adds 0.4 percentage points. At 35% charge, **REFILL** tells you how far away the next battery is.
+
+| Distance | Charge saving per stretch | First rollback allowance |
+| --- | --- | --- |
+| 99 m | 16 percentage points | Up to 10% |
+| 2,000 m | 5 percentage points | Up to 10% |
+| 2,500 m | 2 percentage points | Up to 5% |
+| 3,000 m and beyond | None | None |
+
+The hills are about 41% taller at 2,000 m than at 200 m. Low-speed traction gets worse through 2,500 m. If you stall, lift off and roll back for another run-up. The allowance tapers between 2,000 and 3,000 m. There’s no finish line.
+
+### Pit stop
+
+Tap the top strip, slide up from a pedal, swipe from the left or open the system drawer to pause. **Resume** continues your run. **Exit** abandons it. **Retry** lets you change course before you drive again.
+
+The speaker cycles between music with effects, effects only and silent play. Your sound setting, last course and best distances are saved on the device.
 
 The buggy follows both wheel contacts. Its suspension settles the chassis after a jump. Physics runs in fixed 60 Hz steps and the display interpolates between them, with a four-step catch-up limit after a stall.
 
@@ -57,3 +78,5 @@ Tested with the MicroPythonOS 0.25.0 desktop runtime and an 8 MiB heap. The supp
 ## Credits and security
 
 The opening wordmark comes from the [Lightning Piggy app](https://github.com/LightningPiggy/LightningPiggyApp). See the [MIT licence](LICENSE.md) and [security policy](SECURITY.md).
+
+🪽 **Next cabinet**　[Leave the wheels behind and fly the orchard in Flappy Pig](https://github.com/LightningPiggy/flappy-pig).
