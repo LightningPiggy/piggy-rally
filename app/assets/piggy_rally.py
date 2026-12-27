@@ -223,10 +223,13 @@ class PiggyRally(Activity):
         row, road = self.strips, self.road
         start = left // 2
         stop = start + (w + 1) // 2
-        new = start
-        if self.last_left is not None and start >= self.last_left:
-            new = max(start, self.last_left + (w + 1) // 2)
-        for col in range(new, stop):
+        new, end = start, stop
+        if self.last_left is not None:
+            if start >= self.last_left:
+                new = max(start, self.last_left + (w + 1) // 2)
+            else:
+                end = min(stop, self.last_left)
+        for col in range(new, end):
             road[col & 255] = 128 + road_y(col * 2)
         self.last_left = start
         blit = f.blit
@@ -326,10 +329,17 @@ class PiggyRally(Activity):
             f.fill_rect(pad + 40, top + 4, 3, 7, INK)
             c = LIME if run.power > 40 else GOLD if run.power > 20 else PINK
             for i in range(5):
-                if run.power > 20 * i:
-                    f.fill_rect(pad + 4 + i * 6, top + 4, 5, 7, c)
+                remaining = run.power - 20 * i
+                if remaining > 0:
+                    width = min(5, 1 + int(remaining / 4))
+                    f.fill_rect(pad + 4 + i * 6, top + 4, width, 7, c)
+            # Keep charge and distance separate, especially just before a pickup.
+            self.text("%d%%" % max(0, int(run.power + 0.5)), pad + 21, top + 16)
             if run.charge_flash:
-                self.text("CHARGED", pad + 21, top + 18)
+                self.text("CHARGED", pad + 21, top + 27)
+            elif run.power <= 35:
+                metres = max(1, int((run.battery_x - run.x + 9) / 10))
+                self.text("REFILL %dm" % metres, pad + 30, top + 27)
             self.text("%dm" % run.distance(), mid, top, 2)
             counter_x = mid - 19 if self.round else w - pad - 70
             counter_y = top - 20 if self.round else top

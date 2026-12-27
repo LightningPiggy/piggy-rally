@@ -23,11 +23,12 @@ for i in range(len(PROFILE)):
 
 
 def hill_scale(x):
-    # The first 200 m teach the controls. Keep the familiar first jumps,
-    # then increase relief by up to another 13.6% over the next 1.5 km.
+    # Rise continuously after the tutorial, then taper to a safe maximum.
     if x < 2000:
         return 64000 + max(0, x) * 23
-    return 110000 + min(15000, max(0, x - 4500))
+    if x < 20000:
+        return 110000 + (x - 2000) * 5 // 2
+    return 155000 + min(10000, x - 20000)
 
 
 def height(x):
@@ -62,7 +63,26 @@ def spark(i):
 # A green battery sits halfway between two spark groups every 123 m.
 FIRST_BATTERY = 990
 BATTERY_SPACING = 5 * 246
-BATTERY_CHARGE = 25
+SPARK_CHARGE = 0.4
+
+
+def extra_charge(metres):
+    if metres <= 2000:
+        start = FIRST_BATTERY / 10
+        return 16 - 11 * max(0, metres - start) / (2000 - start)
+    if metres <= 2500:
+        return 5 - 3 * (metres - 2000) / 500
+    return max(0, 2 * (3000 - metres) / 500)
+
+
+def drive_cost(target):
+    # A shorter opening leg includes a standing start. Later legs have
+    # progressively less spare range. Compute once at each checkpoint.
+    distance = target - FIRST_BATTERY
+    opening_discount = extra_charge(target / 10)
+    if target == FIRST_BATTERY:
+        return (68.5 - opening_discount) / FIRST_BATTERY
+    return (68 + min(2, distance / 9600) - opening_discount) / BATTERY_SPACING
 
 
 class Pose:
@@ -78,7 +98,9 @@ class Pose:
 class Run:
     def __init__(self, course="desert"):
         # Float longer on the Moon. Snow softens braking on the winter track.
-        self.gravity = 195 if course == "moon" else 300
+        self.gravity = 130 if course == "moon" else 300
+        # Longer lunar jumps skip sparks. Reward lifting off in flight.
+        self.glide_drain = 1.9 if course == "moon" else 3.2
         self.brake = -168 if course == "christmas" else -215
         self.x = self.speed = self.rise = self.spin = 0.0
         self.y, self.angle = axle(0)
@@ -92,8 +114,12 @@ class Run:
         self.tipping = False
         self.air = 0
         self.power = 100
+        self.reverse_hold = 0
+        self.retry_credit = 0
+        self.retry_used = False
         self.coins = self.next_spark = self.flash = 0
         self.battery_x = FIRST_BATTERY
+        self.cost = drive_cost(self.battery_x)
         self.battery_y = height(self.battery_x) + 28
         self.charge_flash = 0
         self.over = ""
@@ -139,17 +165,33 @@ class Run:
             self.y,
             self.angle,
         )
+        # A tap brakes. Engage reverse only after a short hold at a stop.
+        if pedal >= 0 or self.air or self.tipping or self.speed > 0:
+            self.reverse_hold = 0
         if not self.air and not self.tipping:
             accel = 120 if pedal > 0 else self.brake if pedal < 0 else -15
-            self.speed = max(
-                0,
-                min(
-                    195,
-                    self.speed
-                    + (accel - 130 * sin(self.road_angle) - self.speed * 0.68) / HZ,
-                ),
-            )
+            grade = sin(self.road_angle)
+            resistance = 130 * grade
+            if grade > 0.6 and self.speed < 105:
+                difficulty = min(self.x, 25000) * (300 / 25000)
+                traction_loss = min(1, (105 - self.speed) / 45)
+                resistance += (grade - 0.6) * difficulty * traction_loss
+            speed = self.speed + (accel - resistance - self.speed * 0.68) / HZ
+            if pedal < 0 and self.speed <= 0:
+                self.reverse_hold = min(HZ // 5, self.reverse_hold + 1)
+                if self.speed < 0 or self.reverse_hold >= HZ // 5:
+                    self.speed = max(-80, min(0, speed))
+                else:
+                    self.speed = 0
+            elif not pedal and (grade > 0.6 or self.speed < 0):
+                if self.speed < 0:
+                    speed += (30 + self.speed * 0.48) / HZ
+                self.speed = max(-100, min(195, speed))
+            else:
+                self.speed = max(0, min(195, speed))
         self.x += self.speed / HZ
+        if self.x < 0:
+            self.x = self.speed = 0.0
         contact, slope = axle(self.x)
         # Compare the ballistic path to the arc under the two axles. Use
         # successive contact heights, avoiding an extra four terrain samples.
@@ -166,6 +208,9 @@ class Run:
                 self.spin = 0
             self.y = predicted
             self.air += 1
+            # Counter a nose-up launch without reversing horizontal velocity.
+            if pedal < 0 and self.spin > 0:
+                self.spin *= 0.55
             self.spin = self.spin * 0.983 + (pedal * 2.5 - 0.7) / HZ
             self.angle = (self.angle + self.spin / HZ + pi) % (2 * pi) - pi
         else:
@@ -183,11 +228,27 @@ class Run:
             self.angle += self.spin / HZ
 
         self.flash = max(0, self.flash - 1)
-        self.power -= (7.7 if pedal > 0 else 3.2) / HZ
+        # Distance costs power even when coasting. Slow climbs use more
+        # time, and holding gas on a jump wastes charge spinning the wheels.
+        drain = 3.2
+        if self.air:
+            drain = 6.2 if pedal > 0 else self.glide_drain
+            # Longer lunar jumps would cost an extra tenth of a tank at launch.
+            if pedal > 0 and self.gravity == 130 and self.battery_x == FIRST_BATTERY:
+                drain = 3.5
+        if self.speed < -20 and not self.retry_used:
+            self.retry_used = True
+            self.retry_credit = min(10, max(0, (30000 - self.previous_x) / 1000))
+        spent = (drain + max(0, self.speed) * self.cost) / HZ
+        if self.retry_credit and self.speed:
+            saving = min(self.retry_credit, spent * 0.8)
+            self.retry_credit -= saving
+            spent -= saving
+        self.power -= spent
         sx, sy = spark(self.next_spark)
         if abs(sx - self.x) < 23 and abs(sy - self.y - 10) < 23:
             self.coins += 1
-            self.power = min(100, self.power + 3.2)
+            self.power = min(100, self.power + SPARK_CHARGE)
             self.flash = 12
             self.next_spark += 1
         elif sx < self.x - 24:
@@ -196,12 +257,16 @@ class Run:
             self.charge_flash -= 1
         dx = self.battery_x - self.x
         # Test the pickup before depletion, including the last powered step.
-        collected = -25 <= dx < 25 and abs(self.battery_y - self.y - 10) < 27
+        # Recharge on crossing, even when a jump clears the battery sprite.
+        collected = -25 <= dx <= 0
         if collected:
-            self.power = min(100, self.power + BATTERY_CHARGE)
+            self.power = 100
+            self.retry_credit = 0
+            self.retry_used = False
             self.charge_flash = HZ
         if collected or dx < -25:
             self.battery_x += BATTERY_SPACING
+            self.cost = drive_cost(self.battery_x)
             self.battery_y = height(self.battery_x) + 28
         if self.power <= 0:
             self.over = "NO POWER"
